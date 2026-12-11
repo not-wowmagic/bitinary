@@ -58,7 +58,7 @@ function haversineKm(a: { lat: number; lng: number }, b: { lat: number; lng: num
   const s =
     Math.sin(dLat / 2) ** 2 +
     Math.cos((a.lat * Math.PI) / 180) * Math.cos((b.lat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2
-  return 2 * r * Math.asin(Math.sqrt(s))
+  return 2 * r * Math.asin(Math.sqrt(Math.min(1, Math.max(0, s))))
 }
 
 /** Walk under 1km (₱0). Otherwise a flat city jeepney estimate, not a live Grab quote. */
@@ -83,7 +83,8 @@ export function toTripView(bot: BotSlice, opts?: { includeTransfers?: boolean })
     const stops: TripStop[] = day.stops.map((stop, i) => {
       const place = byId.get(stop.businessId)
       const name = stop.name || place?.name || 'Verified place'
-      const cost = typeof stop.estCost === 'number' ? stop.estCost : null
+      const rawCost = typeof stop.estCost === 'number' ? stop.estCost : null
+      const cost = rawCost != null && Number.isFinite(rawCost) && rawCost >= 0 ? rawCost : null
       const costState: JimbotCostState = cost == null ? 'unknown' : stop.costState ?? 'listed'
       if (costState === 'unknown') {
         unknownCount += 1
@@ -137,15 +138,22 @@ export function toTripView(bot: BotSlice, opts?: { includeTransfers?: boolean })
   const stayLines = lodgingBusinessId
     ? (bot.budget?.lines ?? []).filter((line) => line.businessId === lodgingBusinessId && typeof line.amount === 'number')
     : []
-  const stayTotal = stayLines.reduce((sum, line) => sum + line.amount, 0)
+  let stayTotal = 0
   if (lodgingBusinessId) {
     if (stayLines.length) {
       for (const line of stayLines) {
-        const costState = line.costState ?? 'listed'
-        if (costState === 'listed') knownListed += line.amount
-        else if (costState === 'estimated') estimatedTotal += line.amount
-        else unknownCount += 1
-        if (costState !== 'unknown') lines.push({ label: line.label, amount: line.amount, estimate: costState === 'estimated', costState })
+        const amount = Number.isFinite(line.amount) && line.amount >= 0 ? line.amount : null
+        const costState: JimbotCostState = amount == null ? 'unknown' : line.costState ?? 'listed'
+        if (costState === 'listed') {
+          knownListed += amount!
+          stayTotal += amount!
+        } else if (costState === 'estimated') {
+          estimatedTotal += amount!
+          stayTotal += amount!
+        } else {
+          unknownCount += 1
+        }
+        if (costState !== 'unknown') lines.push({ label: line.label, amount: amount!, estimate: costState === 'estimated', costState })
       }
     } else {
       unknownCount += 1

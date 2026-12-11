@@ -14,7 +14,8 @@ export function distanceInKm(from: { latitude: number; longitude: number }, to: 
   const fromLat = (from.latitude * Math.PI) / 180
   const toLat = (to.latitude * Math.PI) / 180
   const a = Math.sin(latDelta / 2) ** 2 + Math.cos(fromLat) * Math.cos(toLat) * Math.sin(lonDelta / 2) ** 2
-  return EARTH_RADIUS_KM * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+  const clamped = Math.min(1, Math.max(0, a))
+  return EARTH_RADIUS_KM * 2 * Math.atan2(Math.sqrt(clamped), Math.sqrt(1 - clamped))
 }
 
 export function formatDistance(km: number) {

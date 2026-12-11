@@ -22,6 +22,7 @@ logs/
 
 .vercel
 .superpowers/
+.tear-failures/
 
 # Design-reference binaries (LFS blocked on public forks)
 docs/design-references/**/*.png

@@ -88,7 +88,7 @@ export function maxSynthStops(days = 1, foodTrip = false, overnight = false): nu
 export function parseListedPrice(priceRange: string | null | undefined): number | null {
   if (!priceRange) return null;
   const text = priceRange.replace(/(\d),(\d{3})/g, "$1$2");
-  const amount = String.raw`(?:₱|php|p)?\s*(\d{2,7})(?:\.\d+)?\s*(?:php|pesos?)?`;
+  const amount = String.raw`(?:₱|php|p)?\s*(\d{1,7})(?:\.\d+)?\s*(?:php|pesos?)?`;
   const match = text.match(new RegExp(String.raw`^\s*${amount}(?:\s*(?:-|–|to)\s*${amount})?(?:\s*(?:\/|per|kada)?\s*(?:pax|person|head|night|tao))?\s*$`, "i"));
   if (!match) return null;
   const low = Number(match[1]);
@@ -187,7 +187,7 @@ function distanceKm(a: PlaceMeta, b: PlaceMeta): number | null {
   const dLng = (b.longitude - a.longitude) * rad;
   const h =
     Math.sin(dLat / 2) ** 2 + Math.cos(a.latitude * rad) * Math.cos(b.latitude * rad) * Math.sin(dLng / 2) ** 2;
-  return 6371 * 2 * Math.asin(Math.sqrt(h));
+  return 6371 * 2 * Math.asin(Math.sqrt(Math.min(1, Math.max(0, h))));
 }
 
 /** Greedy nearest-neighbor from the first stop; untouched when any stop lacks coordinates. */
@@ -201,7 +201,7 @@ function orderByProximity(ids: string[], metaById: Map<string, PlaceMeta>): stri
     let bestKm = Infinity;
     remaining.forEach((id, i) => {
       const km = distanceKm(last, metaById.get(id)!) ?? Infinity;
-      if (km < bestKm) {
+      if (km < bestKm || (km === bestKm && id < remaining[best])) {
         bestKm = km;
         best = i;
       }
@@ -212,9 +212,9 @@ function orderByProximity(ids: string[], metaById: Map<string, PlaceMeta>): stri
 }
 
 /** Within a day: activity → meal → activity → meal → café, extras after. */
-function arrangeDay(ids: string[], bucketOf: (id: string) => Bucket, foodTrip: boolean): string[] {
+function arrangeDay(ids: string[], bucketOf: (id: string) => Bucket, foodTrip: boolean, rankOf: (id: string) => number): string[] {
   const queues: Record<"act" | "meal" | "cafe", string[]> = { act: [], meal: [], cafe: [] };
-  for (const id of ids) {
+  for (const id of [...ids].sort((x, y) => rankOf(x) - rankOf(y))) {
     const b = bucketOf(id);
     queues[b === "food" ? "meal" : b === "cafe" ? "cafe" : "act"].push(id);
   }
@@ -244,7 +244,7 @@ function travelMinutes(a: PlaceMeta | undefined, b: PlaceMeta | undefined): numb
   return Math.max(15, Math.round((km / 20) * 60) + 10);
 }
 
-export function normalizeItineraryDraft(input: {
+function normalizeItineraryDraftOnce(input: {
   draft: ItineraryDraft | null | undefined;
   placesMeta: PlaceMeta[];
   hints: PlanHints;
@@ -329,8 +329,9 @@ export function normalizeItineraryDraft(input: {
   if (pending.length > 0) warnings.push("May ilang places na hindi na isinama para hindi siksik ang araw.");
 
   let overflow = 0;
+  const rankById = new Map(timed.map((id, i) => [id, i]));
   const outDays = dayBuckets.map((ids, idx) => {
-    const arranged = arrangeDay(ids, bucketOf, foodTrip);
+    const arranged = arrangeDay(ids, bucketOf, foodTrip, (id) => rankById.get(id) ?? 0);
     let cursor = DAY_START_MIN;
     let mealIdx = 0;
     let prevId: string | null = null;
@@ -421,4 +422,22 @@ export function normalizeItineraryDraft(input: {
   if (limit != null && total > limit) warnings.push("Plan is currently over budget.");
 
   return { draft: outDraft, budgetPatch, warnings, lodgingBusinessId };
+}
+
+export function normalizeItineraryDraft(input: {
+  draft: ItineraryDraft | null | undefined;
+  placesMeta: PlaceMeta[];
+  hints: PlanHints;
+  previousBudget?: { limit?: number | null; lines?: Array<{ label?: string; businessId?: string | null }> } | null;
+}): NormalizeResult {
+  let result = normalizeItineraryDraftOnce(input);
+  const warnings = [...result.warnings];
+  for (let i = 0; i < 4; i += 1) {
+    const next = normalizeItineraryDraftOnce({ ...input, draft: result.draft });
+    for (const w of next.warnings) if (!warnings.includes(w)) warnings.push(w);
+    const stable = JSON.stringify(next.draft) === JSON.stringify(result.draft);
+    result = next;
+    if (stable) break;
+  }
+  return { ...result, warnings };
 }

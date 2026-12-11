@@ -11,6 +11,8 @@
     "test:jimbot-ai": "node tests/jimbot-ai/sanitize-schema.mjs && node tests/jimbot-ai/parse-plan-hints.mjs && node tests/jimbot-ai/normalize-itinerary.mjs && node tests/jimbot-ai/jimbot-trip.mjs && node tests/jimbot-ai/run.mjs",
     "embed:businesses": "node scripts/embed-businesses.mjs",
     "test:auth": "node tests/auth-flow.mjs",
+    "test:pbt": "node --test tests/tear/geo.test.ts tests/tear/format.test.ts tests/tear/panzoom.test.ts tests/tear/verify.test.ts tests/tear/auth.test.ts tests/tear/trip.test.ts",
+    "test:tear": "tear test tests/tear/normalize.tear.ts tests/tear/tripview.tear.ts tests/tear/verify.tear.ts --runs 200",
     "preview": "vite preview",
     "format": "oxfmt"
   },
@@ -29,6 +31,7 @@
     "supabase": "^2.122.0"
   },
   "devDependencies": {
+    "@anomaly/tear": "^0.3.0",
     "@tailwindcss/vite": "^4.0.0",
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",

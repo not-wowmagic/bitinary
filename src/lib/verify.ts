@@ -54,9 +54,20 @@ export function daysUntil(date?: string) {
   const t = new Date()
   return Math.round((new Date(y, m - 1, d).getTime() - new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime()) / 864e5)
 }
+function isRealDate(date: string | undefined): boolean {
+  if (!date) return false
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date)
+  if (!match) return false
+  const [y, m, d] = [Number(match[1]), Number(match[2]), Number(match[3])]
+  const parsed = new Date(y, m - 1, d)
+  return parsed.getFullYear() === y && parsed.getMonth() === m - 1 && parsed.getDate() === d
+}
 export const plusYears = (date: string, n: number) => {
-  const [y, m, d] = date.split('-')
-  return `${Number(y) + n}-${m}-${d}`
+  const [y, m, d] = date.split('-').map(Number)
+  const targetYear = y + n
+  const lastDay = new Date(targetYear, m, 0).getDate()
+  const day = Math.min(d, lastDay)
+  return `${targetYear}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 }
 export const endOfYear = (date: string) => `${date.slice(0, 4)}-12-31`
 
@@ -64,13 +75,14 @@ export type VerifyState = VerifyStatus | 'expiring' | 'expired'
 /** Status including permit expiry. A permit is expired the day after its valid-until date. */
 export function verifyState(v: Verification): VerifyState {
   if (v.status !== 'verified') return v.status
+  if (!isRealDate(v.permitValidUntil)) return 'expired'
   const left = daysUntil(v.permitValidUntil)
   if (left < 0) return 'expired'
   if (left <= 30) return 'expiring'
   return 'verified'
 }
 /** Travelers see the "Rehistradong negosyo" badge only for a current, approved registration. */
-export const isRegistered = (v: Verification) => ['verified', 'expiring'].includes(verifyState(v))
+export const isRegistered = (v: Verification) => isRealDate(v.permitValidUntil) && ['verified', 'expiring'].includes(verifyState(v))
 
 /* ------------------------------ Validation ------------------------------ */
 
@@ -80,6 +92,7 @@ export function validateVerification(v: Verification, t: T, only?: DocKey[]) {
   if (!v.method) e.method = t('Pumili kung paano ka magve-verify.', 'Choose how you will verify.')
   if (v.method === 'onsite') {
     if (!v.onsiteDate) e.onsiteDate = t('Pumili ng petsa.', 'Pick a date.')
+    else if (!isRealDate(v.onsiteDate)) e.onsiteDate = t('Maglagay ng wastong petsa.', 'Enter a valid date.')
     else if (daysUntil(v.onsiteDate) < 1) e.onsiteDate = t('Pumili ng petsa simula bukas.', 'Pick a date from tomorrow.')
     return e
   }
@@ -88,8 +101,10 @@ export function validateVerification(v: Verification, t: T, only?: DocKey[]) {
   if (need('dti')) {
     if (!/^\d{7}$/.test(v.dtiNo ?? '')) e.dtiNo = t('7 numero ang DTI Business Name No.', 'The DTI Business Name No. has 7 digits.')
     if (!v.dtiRegistered) e.dtiRegistered = t('Ilagay ang petsa ng rehistro.', 'Enter the registration date.')
+    else if (!isRealDate(v.dtiRegistered)) e.dtiRegistered = t('Maglagay ng wastong petsa.', 'Enter a valid date.')
     else if (daysUntil(v.dtiRegistered) > 0) e.dtiRegistered = t('Hindi puwedeng sa hinaharap.', "Can't be in the future.")
     if (!v.dtiValidUntil) e.dtiValidUntil = t('Ilagay kung hanggang kailan.', 'Enter the valid-until date.')
+    else if (!isRealDate(v.dtiValidUntil)) e.dtiValidUntil = t('Maglagay ng wastong petsa.', 'Enter a valid date.')
     else if (daysUntil(v.dtiValidUntil) < 0) e.dtiValidUntil = t('Expired na ang DTI registration. I-renew muna.', 'This DTI registration has expired. Renew it first.')
     if (!v.docs.dti) e.dtiDoc = t('I-upload ang DTI certificate.', 'Upload the DTI certificate.')
   }
@@ -98,9 +113,11 @@ export function validateVerification(v: Verification, t: T, only?: DocKey[]) {
     if (p.length < 4 || p.length > 30) e.permitNo = t('Ilagay ang permit number (4–30 letra).', 'Enter the permit number (4–30 characters).')
     if (!v.permitCity?.trim()) e.permitCity = t('Saang lungsod o bayan ito inilabas?', 'Which city or town issued it?')
     if (!v.permitIssued) e.permitIssued = t('Ilagay ang petsa ng pag-issue.', 'Enter the issue date.')
+    else if (!isRealDate(v.permitIssued)) e.permitIssued = t('Maglagay ng wastong petsa.', 'Enter a valid date.')
     else if (daysUntil(v.permitIssued) > 0) e.permitIssued = t('Hindi puwedeng sa hinaharap.', "Can't be in the future.")
     if (!v.permitValidUntil) e.permitValidUntil = t('Ilagay kung hanggang kailan.', 'Enter the valid-until date.')
-    else if (v.permitIssued && v.permitValidUntil <= v.permitIssued) e.permitValidUntil = t('Dapat pagkatapos ng petsa ng pag-issue.', 'Must be after the issue date.')
+    else if (!isRealDate(v.permitValidUntil)) e.permitValidUntil = t('Maglagay ng wastong petsa.', 'Enter a valid date.')
+    else if (v.permitIssued && isRealDate(v.permitIssued) && v.permitValidUntil <= v.permitIssued) e.permitValidUntil = t('Dapat pagkatapos ng petsa ng pag-issue.', 'Must be after the issue date.')
     else if (daysUntil(v.permitValidUntil) < 0) e.permitValidUntil = t('Expired na ang permit. I-renew muna.', 'This permit has expired. Renew it first.')
     if (!v.docs.permit) e.permitDoc = t('I-upload ang business permit.', 'Upload the business permit.')
   }

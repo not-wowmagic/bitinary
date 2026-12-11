@@ -9,9 +9,19 @@ export function verifiedLabel(days: number) {
 }
 
 export function compact(n: number) {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`
-  if (n >= 1000) return `${(n / 1000).toFixed(1).replace(/\.0$/, '')}K`
-  return String(n)
+  if (Math.abs(n) < 1000) return String(n)
+  const scales = [
+    { value: 1000, suffix: 'K' },
+    { value: 1_000_000, suffix: 'M' },
+    { value: 1_000_000_000, suffix: 'B' },
+    { value: 1_000_000_000_000, suffix: 'T' },
+  ]
+  let index = scales.length - 1
+  while (index > 0 && Math.abs(n) < scales[index].value) index -= 1
+  const render = (i: number) => `${(n / scales[i].value).toFixed(1).replace(/\.0$/, '')}${scales[i].suffix}`
+  let text = render(index)
+  if (Math.abs(Number.parseFloat(text)) >= 1000 && index < scales.length - 1) text = render(index + 1)
+  return text
 }
 
 const MONTHS = ['Ene', 'Peb', 'Mar', 'Abr', 'May', 'Hun', 'Hul', 'Ago', 'Set', 'Okt', 'Nob', 'Dis']
