@@ -58,6 +58,17 @@ export function authLandingPath(
   return role === "business" ? "/biz/signup/name" : "/signup/name"
 }
 
+function isInternalPath(path: string | null | undefined): path is string {
+  return (
+    typeof path === "string" &&
+    path.length > 0 &&
+    path.startsWith("/") &&
+    !path.startsWith("//") &&
+    !path.includes("://") &&
+    !path.includes("\\")
+  )
+}
+
 export function authenticatedContinuationPath(
   role: AuthRole,
   setupDone: boolean,
@@ -66,11 +77,14 @@ export function authenticatedContinuationPath(
   if (setupDone) return role === "business" ? "/biz" : "/"
 
   if (role === "business") {
-    return resumePath?.startsWith("/biz/") &&
+    return isInternalPath(resumePath) &&
+      resumePath.startsWith("/biz/") &&
       !resumePath.startsWith("/biz/auth")
       ? resumePath
       : "/biz/signup/name"
   }
 
-  return resumePath ?? "/signup/name"
+  return isInternalPath(resumePath) && !resumePath.startsWith("/biz")
+    ? resumePath
+    : "/signup/name"
 }
